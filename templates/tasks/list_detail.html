@@ -1,42 +1,63 @@
 {% extends "base.html" %}
 
-{% block title %}Task list · Taskspace{% endblock %}
+{% block title %}{{ task_list.name }} · Espace de tâches{% endblock %}
 
 {% block content %}
-<div class="breadcrumb">Overview <span aria-hidden="true">/</span> Task list</div>
-<div class="page-heading">
-  <div>
-    <p class="eyebrow">Shared task list</p>
-    <h1>Task list name</h1>
-    <p class="intro">Task list description and overall goal go here.</p>
-  </div>
-  <div class="action-placeholder">Add task action</div>
-</div>
-
-<div class="detail-grid">
-  <section class="panel" aria-labelledby="tasks-heading">
-    <div class="section-heading compact">
+  <section class="panel">
+    <div class="section-header">
       <div>
-        <p class="eyebrow">Work items</p>
-        <h2 id="tasks-heading">Tasks</h2>
+        <p class="eyebrow">LISTE DE TÂCHES PARTAGÉES</p>
+        <h1>{{ task_list.name }}</h1>
+        <p>{{ task_list.description|default:"Aucune description." }}</p>
+        <p>
+  <strong>Avancement :</strong> {{ progress_label }}
+</p>
       </div>
-      <span class="section-hint">Filter or sort controls</span>
+      <a href="{% url 'dashboard' %}" class="btn secondary">Retour au tableau de bord</a>
     </div>
-    {# TODO: loop over tasks; show title, status, assignee, and due date. Link to task detail. #}
-    <div class="task-placeholder">
-      <span class="task-check" aria-hidden="true"></span>
-      <div><strong>Task item title</strong><p>Short description or latest activity</p></div>
-      <span class="status-pill">Status</span>
-    </div>
-    <div class="placeholder-row">More task items or an empty state appear here.</div>
-  </section>
 
-  <aside class="panel" aria-labelledby="members-heading">
-    <p class="eyebrow">Cooperation</p>
-    <h2 id="members-heading">Members</h2>
-    {# TODO: list owner and members, then show invite/remove actions only to authorized users. #}
-    <div class="placeholder-row">Owner and member names appear here.</div>
-    <div class="action-placeholder small">Invite member action</div>
-  </aside>
-</div>
+    <div class="detail-grid">
+      <div class="card">
+        <h2>Tâches</h2>
+
+        {% if task_form %}
+          <form method="post" class="form-card">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="create_task">
+            {{ task_form.as_p }}
+            <button type="submit"  class="btn">Ajouter la tâche</button>
+          </form>
+        {% endif %}
+
+        {% for task in tasks %}
+          <div class="task-row">
+            <a href="{% url 'task_detail' task_list.id task.id %}"><strong>{{ task.title }}</strong></a>
+            <span>{{ task.get_status_display }}</span>
+            {% if task.assignee %}
+              <span>· {{ task.assignee.username }}</span>
+            {% endif %}
+            {% if task.completed_at %}
+              <span>· Terminée le {{ task.completed_at|date:"d/m/Y H:i" }}</span>
+            {% endif %}
+          </div>
+        {% empty %}
+          <p>Aucune tâche dans cette liste pour l'instant.</p>
+        {% endfor %}
+      </div>
+
+      <div class="card">
+        <h2>Membres</h2>
+        <ul>
+          {% for membership in memberships %}
+            <li>
+              {{ membership.user.username }}
+              {% if membership.user_id == task_list.owner_id %}(Propriétaire){% endif %}
+            </li>
+          {% empty %}
+            <li>Aucun membre</li>
+          {% endfor %}
+        </ul>
+      </div>
+    </div>
+  </section>
 {% endblock %}

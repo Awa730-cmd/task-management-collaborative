@@ -20,19 +20,25 @@
     </div>
     <span class="section-hint">Lists available to this member</span>
   </div>
-  {# TODO: loop over task_lists; render a linked card with title, description, members, and progress. #}
-  <div class="card-grid">
-    <div class="placeholder-card">
-      <span class="placeholder-icon" aria-hidden="true">▦</span>
-      <h3>Task list cards</h3>
-      <p>Place each list's name, short description, member count, and completion progress here.</p>
-    </div>
-    <div class="placeholder-card muted">
-      <span class="placeholder-icon" aria-hidden="true">＋</span>
-      <h3>Empty state</h3>
-      <p>When no lists exist, invite the member to create the first one.</p>
-    </div>
+ <div class="card-grid">
+ {% for item in task_lists %}
+  <div class="placeholder-card">
+    <span class="placeholder-icon" aria-hidden="true">⊞</span>
+    <h3><a href="{% url 'list_detail' item.obj.id %}">{{ item.obj.name }}</a></h3>
+    <p>{{ item.obj.description|default:"Aucune description." }}</p>
+    <p>
+      <strong>{{ item.member_count }}</strong> membre(s) ·
+      <strong>{{ item.progress_label }}</strong>
+    </p>
   </div>
+{% empty %}
+  <div class="placeholder-card muted">
+    <span class="placeholder-icon" aria-hidden="true">+</span>
+    <h3>Aucune liste pour l'instant</h3>
+    <p><a href="{% url 'list_create' %}">Créez votre première liste de tâches</a> pour commencer.</p>
+  </div>
+{% endfor %}
+</div>
 </section>
 
 <section class="panel" aria-labelledby="assigned-heading">
