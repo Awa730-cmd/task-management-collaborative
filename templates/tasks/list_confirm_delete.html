@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+
+{% block title %}Supprimer {{ task_list.name }} · Espace de tâches{% endblock %}
+
+{% block content %}
+  <section class="panel">
+    <div class="section-header">
+      <div>
+        <p class="eyebrow">Confirmation de suppression</p>
+        <h1>Supprimer « {{ task_list.name }} » ?</h1>
+        <p>
+          Cette action supprimera uniquement cette liste, ses <strong>{{ task_count }}</strong> tâche(s)
+          et ses <strong>{{ comment_count }}</strong> commentaire(s). Elle est irréversible.
+        </p>
+      </div>
+    </div>
+
+    <form method="post" class="form-card">
+      {% csrf_token %}
+      <button type="submit" class="btn">Confirmer la suppression</button>
+      <a href="{% url 'list_detail' task_list.id %}" class="btn secondary">Annuler</a>
+    </form>
+  </section>
+{% endblock %}

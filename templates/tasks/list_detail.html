@@ -12,10 +12,12 @@
         <p>
   <strong>Avancement :</strong> {{ progress_label }}
 </p>
-      </div>
+      <div>
       <a href="{% url 'dashboard' %}" class="btn secondary">Retour au tableau de bord</a>
+      {% if is_owner %}
+        <a href="{% url 'list_delete' task_list.id %}" class="btn secondary">Supprimer la liste</a>
+      {% endif %}
     </div>
-
     <div class="detail-grid">
       <div class="card">
         <h2>Tâches</h2>
@@ -43,21 +45,51 @@
         {% empty %}
           <p>Aucune tâche dans cette liste pour l'instant.</p>
         {% endfor %}
+
+        {% if comment_form %}
+        <form method="post" class="form-card">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="add_comment">
+          {{ comment_form.non_field_errors }}
+          {{ comment_form.as_p }}
+          <button type="submit" class="btn">Publier le commentaire</button>
+        </form>
+      {% endif %}
       </div>
 
       <div class="card">
-        <h2>Membres</h2>
-        <ul>
-          {% for membership in memberships %}
-            <li>
-              {{ membership.user.username }}
-              {% if membership.user_id == task_list.owner_id %}(Propriétaire){% endif %}
-            </li>
-          {% empty %}
-            <li>Aucun membre</li>
-          {% endfor %}
-        </ul>
-      </div>
+    <h2>Membres</h2>
+
+    {% if is_owner and member_form %}
+      <form method="post" class="form-card">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="add_member">
+        {{ member_form.non_field_errors }}
+        {{ member_form.as_p }}
+        <button type="submit" class="btn">Ajouter un membre</button>
+      </form>
+    {% endif %}
+
+    <ul>
+      {% for membership in memberships %}
+        <li>
+          {{ membership.user.username }}
+          {% if membership.user_id == task_list.owner_id %}
+            (Propriétaire)
+          {% elif is_owner %}
+            <form method="post" style="display:inline;" onsubmit="return confirm('Retirer {{ membership.user.username }} ? Il perdra immédiatement accès à la liste, ses commentaires seront conservés et ses tâches passeront en non attribuées.');">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="remove_member">
+              <input type="hidden" name="user_id" value="{{ membership.user_id }}">
+              <button type="submit" class="btn secondary">Retirer</button>
+            </form>
+          {% endif %}
+        </li>
+      {% empty %}
+        <li>Aucun membre</li>
+      {% endfor %}
+    </ul>
+  </div>
     </div>
   </section>
 {% endblock %}

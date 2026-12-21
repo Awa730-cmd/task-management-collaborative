@@ -45,6 +45,14 @@
       {% empty %}
         <div class="placeholder-row">Aucun commentaire pour l'instant.</div>
       {% endfor %}
+
+      <form method="post" class="form-card">
+     {% csrf_token %}
+     <input type="hidden" name="action" value="add_comment">
+     {{ comment_form.non_field_errors }}
+     {{ comment_form.as_p }}
+     <button type="submit" class="btn">Publier le commentaire</button>
+   </form>
     </section>
   </div>
 

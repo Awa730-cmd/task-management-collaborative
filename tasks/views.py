@@ -1,10 +1,12 @@
+from django.contrib import messages
 from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required
 from django.db.models import Count, Q
+from django.http import HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
 
-from .forms import SignUpForm, TaskForm, TaskListForm
-from .models import Task, TaskList
+from .forms import CommentForm, MemberAddForm, SignUpForm, TaskForm, TaskListForm
+from .models import Comment, Membership, Task, TaskList
 
 
 def get_authorized_list(user, list_id):
@@ -96,15 +98,17 @@ def list_detail_view(request, list_id):
 
     edit_form = TaskListForm(instance=task_list) if is_owner else None
     task_form = TaskForm(task_list=task_list)
+    member_form = MemberAddForm(task_list=task_list) if is_owner else None
 
     if request.method == "POST":
         action = request.POST.get("action")
         if action == "edit_list":
             if not is_owner:
-                return redirect("list_detail", list_id=task_list.pk)
+                return HttpResponseForbidden("Seul le propriétaire peut modifier cette liste.")
             edit_form = TaskListForm(request.POST, instance=task_list)
             if edit_form.is_valid():
                 edit_form.save()
+                messages.success(request, "Liste mise à jour.")
                 return redirect("list_detail", list_id=task_list.pk)
         elif action == "create_task":
             task_form = TaskForm(request.POST, task_list=task_list)
@@ -113,7 +117,46 @@ def list_detail_view(request, list_id):
                 new_task.task_list = task_list
                 new_task.created_by = request.user
                 new_task.save()
+                messages.success(request, "Tâche ajoutée.")
                 return redirect("list_detail", list_id=task_list.pk)
+        elif action == "add_member":
+            if not is_owner:
+                return HttpResponseForbidden("Seul le propriétaire peut ajouter un membre.")
+            member_form = MemberAddForm(request.POST, task_list=task_list)
+            if member_form.is_valid():
+                Membership.objects.get_or_create(
+                    task_list=task_list,
+                    user=member_form.user_to_add,
+                )
+                messages.success(
+                    request,
+                    f"{member_form.user_to_add.username} a été ajouté à la liste.",
+                )
+                return redirect("list_detail", list_id=task_list.pk)
+        elif action == "remove_member":
+            if not is_owner:
+                return HttpResponseForbidden("Seul le propriétaire peut retirer un membre.")
+            user_id = request.POST.get("user_id")
+            membership = get_object_or_404(
+                Membership,
+                task_list=task_list,
+                user_id=user_id,
+            )
+            if membership.user_id == task_list.owner_id:
+                messages.error(request, "Le propriétaire ne peut pas être retiré de sa propre liste.")
+                return redirect("list_detail", list_id=task_list.pk)
+
+            removed_user = membership.user
+            Task.objects.filter(
+                task_list=task_list,
+                assignee=removed_user,
+            ).update(assignee=None)
+            membership.delete()
+            messages.warning(
+                request,
+                f"{removed_user.username} a été retiré : accès révoqué, commentaires conservés et tâches passées en non attribuées.",
+            )
+            return redirect("list_detail", list_id=task_list.pk)
 
     tasks = task_list.tasks.select_related("assignee").order_by("created_at")
     memberships = task_list.memberships.select_related("user").order_by("joined_at")
@@ -130,6 +173,7 @@ def list_detail_view(request, list_id):
             "is_owner": is_owner,
             "edit_form": edit_form,
             "task_form": task_form,
+            "member_form": member_form,
             "tasks": tasks,
             "memberships": memberships,
             "progress_label": progress_label,
@@ -146,13 +190,26 @@ def task_detail_view(request, list_id, task_id):
         task_list=task_list,
     )
 
+    form = TaskForm(instance=task, task_list=task_list)
+    comment_form = CommentForm()
+
     if request.method == "POST":
-        form = TaskForm(request.POST, instance=task, task_list=task_list)
-        if form.is_valid():
-            form.save()
-            return redirect("task_detail", list_id=task_list.pk, task_id=task.pk)
-    else:
-        form = TaskForm(instance=task, task_list=task_list)
+        action = request.POST.get("action")
+        if action == "add_comment":
+            comment_form = CommentForm(request.POST)
+            if comment_form.is_valid():
+                comment = comment_form.save(commit=False)
+                comment.task = task
+                comment.author = request.user
+                comment.save()
+                messages.success(request, "Commentaire publié.")
+                return redirect("task_detail", list_id=task_list.pk, task_id=task.pk)
+        else:
+            form = TaskForm(request.POST, instance=task, task_list=task_list)
+            if form.is_valid():
+                form.save()
+                messages.success(request, "Tâche mise à jour.")
+                return redirect("task_detail", list_id=task_list.pk, task_id=task.pk)
 
     comments = task.comments.select_related("author").all()
 
@@ -163,6 +220,32 @@ def task_detail_view(request, list_id, task_id):
             "task_list": task_list,
             "task": task,
             "form": form,
+            "comment_form": comment_form,
             "comments": comments,
+        },
+    )
+
+
+@login_required
+def list_delete_view(request, list_id):
+    task_list = get_authorized_list(request.user, list_id)
+    if task_list.owner_id != request.user.id:
+        return HttpResponseForbidden("Seul le propriétaire peut supprimer cette liste.")
+
+    if request.method == "POST":
+        task_list.delete()
+        messages.success(request, "Liste supprimée.")
+        return redirect("dashboard")
+
+    task_count = task_list.tasks.count()
+    comment_count = Comment.objects.filter(task__task_list=task_list).count()
+
+    return render(
+        request,
+        "tasks/list_confirm_delete.html",
+        {
+            "task_list": task_list,
+            "task_count": task_count,
+            "comment_count": comment_count,
         },
     )
